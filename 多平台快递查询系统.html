@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>多平台快递查询系统</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto;}
+:root{
+  --bg:#121214;
+  --card:#1e1e22;
+  --card2:#27272c;
+  --text:#e8e8ed;
+  --text-gray:#94949f;
+  --primary:#e64398;
+  --primary-light:#ff66aa;
+  --border:#33333b;
+  --success:#00c48c;
+  --danger:#ff5252;
+}
+body{background:var(--bg);color:var(--text);margin:0;padding:20px 14px;max-width:780px;margin-left:auto;margin-right:auto;}
+.header-title{text-align:center;font-size:22px;margin-bottom:24px;color:var(--primary-light);font-weight:600;}
+.card{background:var(--card);border-radius:12px;padding:18px;margin-bottom:16px;border:1px solid var(--border);box-shadow:0 4px 12px rgba(0,0,0,0.35);}
+.input-wrap{display:flex;gap:10px;margin-bottom:14px;}
+input,textarea,select{background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:12px;font-size:15px;outline:none;transition:0.2s all;}
+input:focus,textarea:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 2px rgba(230,67,152,0.25);}
+.input-wrap input{flex:1;}
+button{border:none;border-radius:8px;padding:12px 14px;font-size:14px;cursor:pointer;transition:0.2s transform,0.2s opacity;}
+button:active{transform:scale(0.97);}
+.btn-main{background:linear-gradient(135deg,var(--primary),var(--primary-light));color:#fff;font-weight:500;}
+.btn-green{background:var(--success);color:#000;font-weight:500;}
+.btn-red{background:var(--danger);color:#fff;}
+.btn-gray{background:var(--card2);color:var(--text);border:1px solid var(--border);}
+.btn-orange{background:#ff8822;color:#fff;}
+.btn-blue{background:#348ede;color:#fff;}
+
+/*物流时间轴*/
+.timeline{margin-top:10px;}
+.timeline-item{position:relative;padding-left:32px;padding-bottom:22px;border-left:1px dashed var(--border);margin-left:6px;}
+.timeline-item:last-child{border-left:none;padding-bottom:0;}
+.timeline-dot{
+  position:absolute;
+  left:-7px;
+  top:2px;
+  width:14px;
+  height:14px;
+  border-radius:50%;
+  background:var(--card);
+  border:2px solid var(--primary-light);
+  cursor:pointer; /**/
+}
+.timeline-dot:hover{background-color:#ff66aa60;}
+.timeline-item.first .timeline-dot{background:var(--primary-light);box-shadow:0 0 0 3px rgba(255,102,170,0.25);}
+.t-time{font-size:13px;color:var(--text-gray);margin-bottom:4px;}
+.t-text{font-size:15px;color:var(--text);line-height:1.5;}
+.empty-tip{text-align:center;color:var(--text-gray);padding:24px 0;}
+
+/*管理员面板 默认隐藏 Ctrl+Shift+M */
+#editPanel{display:none;margin-top:12px;}
+.row-flex{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;}
+
+/*弹窗编辑框*/
+.modal-mask{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.65);display:none;align-items:center;justify-content:center;z-index:999;}
+.modal-box{background:var(--card);border-radius:10px;padding:20px;min-width:420px;border:1px solid var(--border);}
+.modal-box h4{margin-top:0;}
+
+/*loading动画*/
+@keyframes spin{to{transform:rotate(360deg);}}
+.loading-dot{display:inline-block;width:22px;height:22px;border:3px solid var(--border);border-top-color:var(--primary-light);border-radius:50%;animation:spin 0.8s linear infinite;}
+.tip-small{font-size:12px;color:#aaa;margin:4px 0 10px 0;}
+</style>
+</head>
+<body>
+<div class="header-title">多平台快递查询系统</div>
+
+<!--查询区-->
+<div class="card">
+  <div class="input-wrap">
+    <input id="searchNo" placeholder="输入快递单号查询" onkeydown="if(event.key==='Enter')searchExpress()">
+    <button class="btn-main" onclick="searchExpress()">查询</button>
+  </div>
+  <div id="resultBox"></div>
+</div>
+
+<!--管理员面板 Ctrl+Shift+M 唤起-->
+<div id="editPanel" class="card">
+  <h3>✏️录入物流</h3>
+  <input id="expNo" placeholder="手动填写快递单号">
+
+  <div class="row-flex">
+    <input id="expTime" placeholder="手动填时间">
+    <button class="btn-orange" onclick="genRandomTime()">生成随机时间</button>
+  </div>
+  <textarea id="expMsg" placeholder="填写单条物流"></textarea>
+
+  <div class="row-flex">
+    <button class="btn-green" onclick="addLogAutoTime()">保存本条物流</button>
+    <button class="btn-red" onclick="deleteCurrentNo()">删除该单号全部数据</button>
+    <button class="btn-gray" onclick="hideEdit()">关闭管理员面板</button>
+  </div>
+
+  <hr style="border-color:#333;margin:18px 0;">
+  <h4>📝批量整套物流填写</h4>
+  <div class="tip-small">示例：【已揽收】快递已经取件<br>【运输中】到达XX转运中心</div>
+  <textarea id="batchText" rows="7" placeholder="粘贴整套话术，每一行一条物流记录"></textarea>
+  <div class="row-flex" style="margin-top:10px;">
+    <button class="btn-blue" onclick="batchGenerate()">批量生成整套轨迹）</button>
+  </div>
+  <div class="tip-small">💡提示：查询页面<strong>点击左侧小圆点，直接编辑这条物流时间、文字</strong></div>
+</div>
+
+<!--编辑弹窗（点击圆点触发）-->
+<div class="modal-mask" id="editModal">
+  <div class="modal-box">
+    <h4>编辑该条物流记录</h4>
+    <input id="editIdx" type="hidden">
+    <div style="margin-bottom:10px;">
+      <label>时间：</label>
+      <input id="modalTime" style="width:100%;">
+    </div>
+    <div style="margin-bottom:12px;">
+      <label>轨迹描述：</label>
+      <textarea id="modalText" rows="4" style="width:100%;"></textarea>
+    </div>
+    <div class="row-flex">
+      <button class="btn-green" onclick="saveModalEdit()">✅保存修改</button>
+      <button class="btn-gray" onclick="closeModal()">❌取消</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentSearchNo = "";
+
+//读取本地存储
+function getAllData(){
+  let raw=localStorage.getItem("expressData");
+  return raw ? JSON.parse(raw) : {};
+}
+function saveAllData(obj){
+  localStorage.setItem("expressData",JSON.stringify(obj));
+}
+
+//管理员快捷键 Ctrl+Shift+M
+document.addEventListener("keydown",function(e){
+  if(e.ctrlKey && e.shiftKey && e.key.toLowerCase()==='m'){
+    e.preventDefault();
+    const p=document.getElementById("editPanel");
+    p.style.display = (p.style.display==="none")?"block":"none";
+  }
+})
+function hideEdit(){
+  document.getElementById("editPanel").style.display="none";
+}
+
+//获取该单号下一条递进基准时间
+function genBaseTimeForNo(no){
+  const data = getAllData();
+  let baseTime;
+  if(!no || !data[no] || data[no].length === 0){
+    const addMin = 30 + Math.floor(Math.random() * 90);
+    baseTime = new Date(Date.now() + addMin * 60000);
+  }else{
+    let list = [...data[no]];
+    list.sort((a,b)=>new Date(b.time)-new Date(a.time));
+    const lastDate = new Date(list[0].time);
+    const addMin = 30 + Math.floor(Math.random() * (6*60 - 30));
+    baseTime = new Date(lastDate.getTime() + addMin * 60000);
+  }
+  return baseTime;
+}
+
+function formatDateObj(t){
+  const y=t.getFullYear();
+  const m=String(t.getMonth()+1).padStart(2,'0');
+  const d=String(t.getDate()).padStart(2,'0');
+  const h=String(t.getHours()).padStart(2,'0');
+  const mi=String(t.getMinutes()).padStart(2,'0');
+  const s=String(t.getSeconds()).padStart(2,'0');
+  return `${y}-${m}-${d} ${h}:${mi}:${s}`;
+}
+
+function genRandomTime(){
+  const no = document.getElementById("expNo").value.trim();
+  const baseTime = genBaseTimeForNo(no);
+  document.getElementById("expTime").value = formatDateObj(baseTime);
+}
+
+//单条保存
+function addLogAutoTime(){
+  let no=document.getElementById("expNo").value.trim();
+  let time=document.getElementById("expTime").value.trim();
+  let msg=document.getElementById("expMsg").value.trim();
+  if(!no){alert("请填写快递单号！");return;}
+  if(!time){alert("请先填写/生成时间！");return;}
+  if(!msg){alert("请填写物流信息描述！");return;}
+
+  let data=getAllData();
+  if(!data[no]) data[no]=[];
+  data[no].push({time:time,text:msg});
+  data[no].sort((a,b)=>new Date(b.time)-new Date(a.time));
+  saveAllData(data);
+
+  alert("保存成功！继续添加：再次点生成递进时间，写新物流");
+  document.getElementById("expMsg").value="";
+  document.getElementById("expTime").value="";
+}
+
+//批量生成整套轨迹
+function batchGenerate(){
+  const no = document.getElementById("expNo").value.trim();
+  const rawText = document.getElementById("batchText").value.trim();
+  if(!no){alert("请先填写快递单号！");return;}
+  if(!rawText){alert("批量话术文本框不能为空！");return;}
+  const lines = rawText.split(/\r?\n/).map(s=>s.trim()).filter(s=>s.length>0);
+  if(lines.length===0){alert("没有读取到有效轨迹行");return;}
+
+  let data = getAllData();
+  if(!data[no]) data[no]=[];
+  let currentBaseDate;
+  if(data[no].length === 0){
+    currentBaseDate = new Date(Date.now() + (30 + Math.floor(Math.random()*90))*60000);
+  }else{
+    let tmp = [...data[no]];
+    tmp.sort((a,b)=>new Date(b.time)-new Date(a.time));
+    currentBaseDate = new Date(tmp[0].time);
+  }
+
+  for(let line of lines){
+    const addMin = 30 + Math.floor(Math.random() * (6*60-30));
+    currentBaseDate = new Date(currentBaseDate.getTime() + addMin*60000);
+    data[no].push({time:formatDateObj(currentBaseDate),text:line})
+  }
+  data[no].sort((a,b)=>new Date(b.time)-new Date(a.time));
+  saveAllData(data);
+  alert(`批量成功，一共导入${lines.length}条轨迹！`);
+  document.getElementById("batchText").value="";
+}
+
+//删除整个单号
+function deleteCurrentNo(){
+  let noInput = document.getElementById("expNo").value.trim();
+  if(!noInput){alert("请先填写要删除的快递单号！");return;}
+  if(!confirm(`确定删除单号【${noInput}】所有物流记录？删除无法恢复！`)) return;
+  let data = getAllData();
+  delete data[noInput];
+  saveAllData(data);
+  alert("已删除该单号全部数据");
+  document.getElementById("expNo").value="";
+  document.getElementById("expMsg").value="";
+  document.getElementById("expTime").value="";
+}
+
+//弹窗操作
+function openModal(idx,time,text){
+  document.getElementById("editIdx").value = idx;
+  document.getElementById("modalTime").value = time;
+  document.getElementById("modalText").value = text;
+  document.getElementById("editModal").style.display="flex";
+}
+function closeModal(){
+  document.getElementById("editModal").style.display="none";
+}
+function saveModalEdit(){
+  const idx = Number(document.getElementById("editIdx").value);
+  const newTime = document.getElementById("modalTime").value.trim();
+  const newText = document.getElementById("modalText").value.trim();
+  if(!newTime || !newText){alert("时间和描述不能为空");return;}
+  const no = currentSearchNo;
+  if(!no) return;
+  const data = getAllData();
+  if(!data[no]) return;
+  data[no][idx].time = newTime;
+  data[no][idx].text = newText;
+  data[no].sort((a,b)=>new Date(b.time)-new Date(a.time));
+  saveAllData(data);
+  closeModal();
+  searchExpress();//刷新页面
+}
+
+//【修复】查询函数，切换单号，清空旧界面
+function searchExpress(){
+  let searchVal=document.getElementById("searchNo").value.trim();
+  let resultDom=document.getElementById("resultBox");
+  currentSearchNo = searchVal;
+  resultDom.innerHTML = ""; //彻底清空旧内容，解决残留
+
+  if(!searchVal){
+    resultDom.innerHTML="<p class='empty-tip'>请输入快递单号</p>";
+    return;
+  }
+  resultDom.innerHTML="<div class='empty-tip'><span class='loading-dot'></span><div>查询中…</div></div>";
+
+  setTimeout(()=>{
+    let data=getAllData();
+    if(!data[searchVal]){
+      resultDom.innerHTML="<p class='empty-tip' style='color:#ff7777'>❌没有找到该单号记录</p>";
+      return;
+    }
+    let html=`<div style="margin-bottom:10px">单号：<strong>${searchVal}</strong></div><div class="timeline">`;
+    data[searchVal].forEach((item,idx)=>{
+      //小圆点绑定点击事件，点击圆点打开编辑弹窗
+      html+=`
+      <div class="timeline-item ${idx===0?'first':''}">
+        <div class="timeline-dot" onclick="openModal(${idx},'${item.time}','${item.text.replace(/'/g,"\\'")}')"></div>
+        <div class="t-time">${item.time}</div>
+        <div class="t-text">${item.text}</div>
+      </div>`;
+    });
+    html+="</div>";
+    resultDom.innerHTML=html;
+  },600);
+}
+
+//点击遮罩关闭弹窗
+document.getElementById("editModal").addEventListener("click",function(e){
+  if(e.target.id==="editModal") closeModal();
+})
+</script>
+</body>
+</html>
